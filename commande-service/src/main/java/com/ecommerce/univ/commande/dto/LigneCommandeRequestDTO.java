@@ -1,10 +1,16 @@
 package com.ecommerce.univ.commande.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
 
 public class LigneCommandeRequestDTO {
 
+    @NotNull(message = "L'identifiant du produit est obligatoire")
     private Long produitId;
 
+    @NotNull(message = "La quantité est obligatoire")
+    @Positive(message = "La quantité doit être positive")
     private Integer quantite;
 
     public LigneCommandeRequestDTO() {}

@@ -48,10 +48,25 @@ public class GlobalExceptionHandlerCommande {
         log.error("Feign client error: {}", ex.getMessage());
         Map<String, Object> body = new HashMap<>();
         body.put("timestamp", LocalDateTime.now().toString());
-        body.put("status", ex.status());
+        // status <= 0 : le service distant ne repond pas (arrete, injoignable) -> 503
+        int status = ex.status() > 0 ? ex.status() : HttpStatus.SERVICE_UNAVAILABLE.value();
+        body.put("status", status);
         body.put("error", "Service Communication Error");
-        body.put("message", "Erreur lors de la communication avec un service distant");
-        return ResponseEntity.status(ex.status() > 0 ? ex.status() : 500).body(body);
+        body.put("message", status == 503
+                ? "Service distant indisponible, veuillez reessayer plus tard"
+                : "Erreur lors de la communication avec un service distant");
+        return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        Map<String, Object> body = new HashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", HttpStatus.BAD_REQUEST.value());
+        body.put("error", "Bad Request");
+        body.put("message", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
     @ExceptionHandler(Exception.class)

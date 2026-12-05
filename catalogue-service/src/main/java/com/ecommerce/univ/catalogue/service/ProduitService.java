@@ -38,7 +38,7 @@ public class ProduitService {
     public ProduitResponseDTO getProduitById(Long id) {
         log.info("Fetching produit with id: {}", id);
         Produit produit = produitRepository.findById(id)
-                .orElseThrow();
+                .orElseThrow(() -> new ResourceNotFoundException("Produit non trouvé avec l'id: " + id));
         return produitMapper.toDTO(produit);
     }
 
