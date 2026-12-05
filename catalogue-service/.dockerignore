@@ -1,0 +1,3 @@
+# Seul le JAR est utile a l'image
+*
+!target/catalogue-service.jar

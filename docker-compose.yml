@@ -1,0 +1,250 @@
+# =====================================================================
+# Orchestration locale de l'application e-commerce univ (TD parties 15 a 18)
+#
+#   1) Construire les JAR :      ./mvnw clean package
+#   2) Construire + demarrer :   docker compose up -d --build
+#   3) Etat des conteneurs :     docker compose ps
+#   4) Logs de tout le systeme : docker compose logs -f
+#   5) Arret (volumes gardes) :  docker compose down
+#
+# Ordre de demarrage garanti par depends_on + healthchecks :
+#   discovery -> config -> bases PostgreSQL -> services metier -> gateway
+#
+# Les identifiants des bases peuvent etre surcharges dans un fichier .env
+# (voir .env.example). Sans .env, les valeurs par defaut ci-dessous sont utilisees.
+# =====================================================================
+name: univ-microservices
+
+services:
+
+  # ------------------------- Infrastructure -------------------------
+
+  discovery-service:
+    image: discovery-service:1.0          # image utilisee / produite
+    build: ./discovery-service            # construction automatique depuis le Dockerfile (TD 18.1)
+    container_name: discovery-service
+    ports:
+      - "8761:8761"
+    environment:
+      EUREKA_HOSTNAME: discovery-service
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  config-service:
+    image: config-service:1.0
+    build: ./config-service
+    container_name: config-service
+    ports:
+      - "8888:8888"
+    environment:
+      # Nom DNS du conteneur Eureka sur le reseau Docker (et non localhost !)
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  # ------------------- Bases de donnees (une par service) -------------------
+
+  catalogue-db:
+    image: postgres:16-alpine
+    container_name: catalogue-db
+    environment:
+      POSTGRES_DB: catalogue_db
+      POSTGRES_USER: ${CATALOGUE_DB_USER:-catalogue}
+      POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
+    ports:
+      - "5433:5432"   # 5432 est deja utilise sur la machine hote
+    volumes:
+      - catalogue-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  commande-db:
+    image: postgres:16-alpine
+    container_name: commande-db
+    environment:
+      POSTGRES_DB: commande_db
+      POSTGRES_USER: ${COMMANDE_DB_USER:-commande}
+      POSTGRES_PASSWORD: ${COMMANDE_DB_PASSWORD:-commande}
+    ports:
+      - "5434:5432"
+    volumes:
+      - commande-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  paiement-db:
+    image: postgres:16-alpine
+    container_name: paiement-db
+    environment:
+      POSTGRES_DB: paiement_db
+      POSTGRES_USER: ${PAIEMENT_DB_USER:-paiement}
+      POSTGRES_PASSWORD: ${PAIEMENT_DB_PASSWORD:-paiement}
+    ports:
+      - "5435:5432"
+    volumes:
+      - paiement-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  # ------------------------- Services metier -------------------------
+
+  catalogue-service:
+    image: catalogue-service:1.0
+    build: ./catalogue-service
+    container_name: catalogue-service
+    ports:
+      - "8081:8081"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      DB_URL: jdbc:postgresql://catalogue-db:5432/catalogue_db
+      DB_USER: ${CATALOGUE_DB_USER:-catalogue}
+      DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      catalogue-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  commande-service:
+    image: commande-service:1.0
+    build: ./commande-service
+    container_name: commande-service
+    ports:
+      - "8082:8082"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      DB_URL: jdbc:postgresql://commande-db:5432/commande_db
+      DB_USER: ${COMMANDE_DB_USER:-commande}
+      DB_PASSWORD: ${COMMANDE_DB_PASSWORD:-commande}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      commande-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  paiement-service:
+    image: paiement-service:1.0
+    build: ./paiement-service
+    container_name: paiement-service
+    ports:
+      - "8083:8083"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      DB_URL: jdbc:postgresql://paiement-db:5432/paiement_db
+      DB_USER: ${PAIEMENT_DB_USER:-paiement}
+      DB_PASSWORD: ${PAIEMENT_DB_PASSWORD:-paiement}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      paiement-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+  # ------------------------- Point d'entree -------------------------
+
+  gateway-service:
+    image: gateway-service:1.0
+    build: ./gateway-service
+    container_name: gateway-service
+    ports:
+      - "9000:9000"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - univ-net
+
+# Volumes persistants : les donnees survivent a "docker compose down"
+# (elles ne sont supprimees qu'avec "docker compose down -v")
+volumes:
+  catalogue-data:
+  commande-data:
+  paiement-data:
+
+# Reseau interne : chaque conteneur est joignable par son nom de service (DNS Docker)
+networks:
+  univ-net:
+    name: univ-net
+    driver: bridge
