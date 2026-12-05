@@ -1,54 +1,61 @@
-# Univ — Eureka, Config Server, Gateway et microservices (un seul POM)
+# Univ – Application e-commerce en microservices
 
-Ce projet utilise **un seul `pom.xml` et un seul code source Maven**, mais **six processus Spring Boot distincts** : Eureka Server, Config Server, API Gateway, catalogue, commandes et paiements. Chaque processus a sa propre classe `main` et son propre profil Spring.
+Migration de l’application e-commerce [slamalotfi/univ](https://github.com/slamalotfi/univ) (un seul projet Maven pour six processus Spring Boot, une seule base) vers **six applications Spring Boot autonomes**, conteneurisées avec Docker et orchestrées avec Docker Compose.
+
+TD N°1 – Techniques de conteneurisation et microservices (Master).
+
+## Architecture
+
+| Service | Rôle | Port | Base de données |
+|---|---|---|---|
+| `discovery-service` | Annuaire Eureka | 8761 | – |
+| `config-service` | Configuration centralisée (Spring Cloud Config, profil `native`) | 8888 | – |
+| `gateway-service` | Point d’entrée unique (Spring Cloud Gateway Server MVC) | 9000 | – |
+| `catalogue-service` | Produits | 8081 | `catalogue_db` (hôte : 5433) |
+| `commande-service` | Commandes (appelle le catalogue via OpenFeign) | 8082 | `commande_db` (hôte : 5434) |
+| `paiement-service` | Paiements (appelle les commandes via OpenFeign) | 8083 | `paiement_db` (hôte : 5435) |
+
+Schémas avant/après, analyse et tableau comparatif : [docs/ANALYSE.md](docs/ANALYSE.md).
 
 ## Prérequis
 
-- JDK 27 (ou version compatible avec les dépendances), Maven Wrapper (`mvnw.cmd` sous Windows)
-- PostgreSQL accessible sur `localhost:5433`, base `ecommerce`, utilisateur `postgres`, mot de passe `root` (ou variables `DB_URL`, `DB_USER`, `DB_PASSWORD`).
-- Docker facultatif : `docker compose up -d` pour démarrer PostgreSQL si Docker est installé.
+- JDK 21
+- Docker et Docker Compose v2
 
-## Compiler
+## Démarrage rapide (Docker Compose)
 
-Dans le dossier contenant le **seul** `pom.xml` :
-
-```powershell
-.\mvnw.cmd clean package
+```bash
+./mvnw clean package            # compile les 6 services et lance les tests
+docker compose up -d --build    # construit les images et démarre tout
+docker compose ps               # attendre que tout soit "healthy"
+./scripts/test-api.sh           # produit -> commande -> paiement via la Gateway
 ```
 
-## Démarrer les six applications
+- Eureka : http://localhost:8761
+- Config Server : http://localhost:8888/catalogue-service/default
+- API via la Gateway : http://localhost:9000/api/v1/produits, `/api/v1/commandes`, `/api/v1/paiements`
+- Swagger d’un service : http://localhost:8081/swagger-ui.html
 
-Ouvrir **six terminaux**, dans ce même dossier, et lancer dans l'ordre :
+Arrêt sans perte de données : `docker compose down`.
 
-```powershell
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.EurekaApplication' '-Dspring-boot.run.profiles=eureka'
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.ConfigApplication' '-Dspring-boot.run.profiles=config,native'
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.CatalogueApplication' '-Dspring-boot.run.profiles=catalogue'
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.CommandeApplication' '-Dspring-boot.run.profiles=commande'
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.PaiementApplication' '-Dspring-boot.run.profiles=paiement'
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.main-class=com.ecommerce.launchers.GatewayApplication' '-Dspring-boot.run.profiles=gateway'
+## Autres modes de lancement
+
+- **Images une par une** (TD 13) : `./scripts/build-images.sh`
+- **Conteneurs un par un, sans Compose** (TD 14) : `./scripts/run-individual.sh`, puis `./scripts/stop-individual.sh`
+- **Depuis IntelliJ** : démarrer les trois bases avec `docker compose up -d catalogue-db commande-db paiement-db`, puis lancer les classes `*Application` dans l’ordre : discovery, config, catalogue, commande, paiement, gateway. Les valeurs par défaut pointent vers `localhost`.
+- **Un seul service** : `./mvnw -pl catalogue-service -am clean package`, puis `docker compose up -d --build --no-deps catalogue-service`
+
+## Structure
+
 ```
-
-**Important :** une commande par terminal, pas les six dans le même terminal. Le Config Server utilise `native` et lit `./configurations/`, sans URI Git. Les services utilisent Eureka pour découvrir les noms `catalogue-service` et `commande-service` via OpenFeign. La Gateway utilise `lb://` pour router les requêtes.
-
-## Ports
-
-| Application | Port | URL |
-|---|---:|---|
-| Eureka Server | 8761 | http://localhost:8761 |
-| Config Server | 8888 | http://localhost:8888/application/default |
-| Gateway | 9000 | http://localhost:9000 |
-| Catalogue | 8081 | http://localhost:8081/swagger-ui.html |
-| Commandes | 8082 | http://localhost:8082/swagger-ui.html |
-| Paiements | 8083 | http://localhost:8083/swagger-ui.html |
-
-Exemple : `GET http://localhost:9000/api/v1/produits` via Gateway. Les trois services partagent ici la base PostgreSQL `ecommerce` pour simplifier le développement ; une architecture de production devrait isoler leurs données.
-
-## Diagnostic
-
-- `Config Server ... Git URI` : vérifier que le profil `config` est bien activé ; démarrer avec les profils `config,native`.
-- `No servers available for service` : attendre l'enregistrement des services sur Eureka (`http://localhost:8761`).
-- Erreur de connexion PostgreSQL : vérifier Docker et les variables `DB_*`.
-- Si le plugin Maven ne sélectionne pas la bonne classe, créer six configurations **Spring Boot** dans IntelliJ, chacune avec sa classe `com.ecommerce.launchers.*Application` et son profil (`eureka`, `config`, etc.).
-
-**Validation :** cette archive a été préparée pour cette architecture ; le démarrage intégral des six processus n'a pas été vérifié dans cet environnement.
+pom.xml                    POM parent (versions + modules, aucune dépendance)
+discovery-service/         Eureka Server
+config-service/            Config Server (+ configurations/ servies aux autres)
+catalogue-service/         \
+commande-service/           > controller, service, domain, repository, dto, client, exception, config
+paiement-service/          /
+gateway-service/           Routes lb:// vers les services
+docker-compose.yml         6 services + 3 PostgreSQL + volumes + healthchecks
+scripts/                   build-images, run-individual, stop-individual, test-api
+docs/                      ANALYSE.md, RAPPORT.md, RECAPITULATIF.md
+```
