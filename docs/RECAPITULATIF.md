@@ -22,8 +22,6 @@
 - [ ] **19.4** Captures d’écran (liste en annexe du rapport) : à faire par toi, l’application lancée
 - [ ] **19.6** Répétition de la démo
 
-> ⚠️ **Pour la démo** : attends environ **1 minute** après que tout est `healthy` avant d’appeler la Gateway, car les caches Eureka doivent se remplir. Même chose après le redémarrage d’un service.
-
 ---
 
 Ce document explique simplement tout ce qui a été fait sur le projet, partie par partie de l’énoncé, et liste ce qui reste à faire. Il est complété au fur et à mesure (la section « Journal » en bas est remplie par Claude Code sur ta machine).
@@ -171,3 +169,6 @@ Le code a été écrit dans un environnement qui n’avait **ni accès au dépô
 | 2026-12-05 | **Correction** : ajout de `gateway-service/src/main/java/com/ecommerce/univ/gateway/exception/GatewayExceptionHandler.java` | Pourquoi : la Gateway renvoyait 500 au lieu de 503 quand un service est indisponible (TD 17.4). `HttpServerErrorException` renvoie son propre code (503), `ResourceAccessException` renvoie 503. Aucun code métier touché |
 | 2026-12-05 | `./mvnw -B -o -pl gateway-service -am clean package`, puis `docker compose up -d --build` | BUILD SUCCESS (392 s, antivirus) ; 9 conteneurs `healthy` |
 | 2026-12-05 | Nouveau test 17.4 | Juste après le démarrage : 503. Catalogue arrêté : 1er appel sans réponse en 30 s (ancienne adresse en cache), puis **503 en 10 ms**. Feign : 503. Après `start` : 200 partout en 19 s |
+| 2026-12-05 | Commits : correction de la Gateway, puis documentation | 6 commits au total au-dessus des 2 du prof |
+| 2026-12-06 | `git push -u origin main` (lancé par Sofiane dans son terminal, avec son token perso) | OK : 8 commits sur `LeGitDuPeuple/tp1-microservices` ; `main` suit `origin/main` |
+| 2026-12-06 | Retrait des ajouts non demandés : `docs/RAPPORT.md` (paragraphes « Résultat observé » des sections 6.4 et 6.8, conclusion remise en « À compléter ») et `docs/RECAPITULATIF.md` (avertissement sur la démo) | Pourquoi : rester strictement dans le périmètre demandé |

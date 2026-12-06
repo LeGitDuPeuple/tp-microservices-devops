@@ -99,8 +99,6 @@ Les tailles sont proches, car toutes les images reposent sur `eclipse-temurin:21
 
 Le script `scripts/run-individual.sh` crée un réseau Docker (`univ-net-manual`) puis lance, dans l’ordre, Eureka, le Config Server, les trois bases, les trois services métier et la Gateway, avec les ports et variables d’environnement de chaque conteneur.
 
-**Résultat observé.** Les 9 conteneurs démarrent et passent `UP` dans l’ordre (`docker ps`). `docker logs catalogue-service` montre le chargement de la configuration depuis `http://config-service:8888`, le démarrage de Tomcat sur le port 8081 (application démarrée en 37 s), puis l’enregistrement dans Eureka. Les 5 services clients apparaissent `UP` dans Eureka, et le scénario produit → commande → paiement fonctionne via la Gateway (trois réponses 201). `scripts/stop-individual.sh` supprime ensuite les conteneurs et le réseau.
-
 **Pourquoi `localhost` ne désigne pas un autre conteneur (TD 14.6).** Chaque conteneur a son propre espace réseau isolé. À l’intérieur d’un conteneur, `localhost` désigne **le conteneur lui-même**, pas la machine hôte ni les autres conteneurs. Si le service commande appelait `localhost:8081`, il chercherait le catalogue à l’intérieur de son propre conteneur, où il n’existe pas. Les conteneurs d’un même réseau Docker se joignent par leur **nom** (`catalogue-db`, `discovery-service`…), que le DNS interne de Docker traduit en adresse IP. C’est pourquoi les URL sont passées par variables d’environnement (`EUREKA_URL`, `DB_URL`, `CONFIG_SERVER_URL`) : `localhost` par défaut en local, noms des conteneurs dans Docker.
 
 ### 6.5 Docker Compose (TD 15)
@@ -137,8 +135,6 @@ Les données sont stockées dans les volumes, et non dans les conteneurs : elles
 
 Avec `build:` dans le `docker-compose.yml`, la commande `docker compose up -d --build` reconstruit automatiquement les images à partir des Dockerfiles (après `./mvnw clean package`). `docker compose down` arrête et supprime les conteneurs et le réseau, mais **conserve les volumes** (il faudrait ajouter `-v` pour les supprimer).
 
-**Résultat observé.** `docker compose up -d --build` a reconstruit les 6 images en 34 s : les couches inchangées (image de base, installation de `curl`, utilisateur) viennent du cache, et seule la couche du JAR est refaite si besoin. Les 9 conteneurs sont redevenus `healthy`, et les trois routes de la Gateway répondent 200 (après la minute de rafraîchissement des caches Eureka). Après `docker compose down`, `docker volume ls` liste toujours les trois volumes du projet.
-
 ## 7. Problèmes rencontrés et solutions
 
 | Problème | Solution |
@@ -157,13 +153,7 @@ Avec `build:` dans le `docker-compose.yml`, la commande `docker compose up -d --
 
 ## 8. Conclusion
 
-> *Proposition à relire et à reformuler.*
-
-La migration a transformé un projet Maven unique, qui démarrait six processus à partir du même classpath et d’une seule base, en six applications Spring Boot autonomes. Chacune a son `pom.xml`, son image Docker et, pour les services métier, sa propre base PostgreSQL. Le code métier a été déplacé sans réécriture, et l’ensemble a compilé et démarré sans correction.
-
-**Avantages constatés.** Chaque service se compile (`./mvnw -pl <service> -am`), se construit et se redémarre seul. L’arrêt du catalogue n’a pas empêché les commandes et les paiements existants d’être consultés. Les données de chaque service sont isolées dans leur propre base et survivent à la suppression des conteneurs grâce aux volumes. Docker Compose démarre les 9 conteneurs dans le bon ordre en moins d’une minute.
-
-**Limites constatées.** L’architecture compte beaucoup plus de composants à surveiller (6 JVM et 3 bases sur la machine). La découverte de services introduit des délais : environ une minute après un démarrage ou un redémarrage, le temps que les caches Eureka se mettent à jour. Les données sont seulement cohérentes à terme, puisqu’il n’y a pas de transaction entre les services. Enfin, les erreurs réseau doivent être gérées explicitement : 503 dans les services métier pour les appels Feign, et un gestionnaire dédié dans la Gateway, qui renvoyait sinon 500.
+> **À compléter** (quelques lignes) : bilan de la migration, avantages constatés (déploiement indépendant, isolation des données) et limites (plus de composants à gérer, cohérence des données à terme, consommation mémoire de 6 JVM et 3 bases).
 
 ## Annexe – Captures à fournir (TD 19.4)
 
