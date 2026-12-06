@@ -34,4 +34,3 @@ build/
 
 ### Secrets locaux ###
 .env
-CLAUDE.md

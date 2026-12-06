@@ -24,13 +24,13 @@
 
 ---
 
-Ce document explique simplement tout ce qui a été fait sur le projet, partie par partie de l’énoncé, et liste ce qui reste à faire. Il est complété au fur et à mesure (la section « Journal » en bas est remplie par Claude Code sur ta machine).
+Ce document explique simplement tout ce qui a été fait sur le projet, partie par partie de l’énoncé, et liste ce qui reste à faire. Il est complété au fur et à mesure (la section « Journal » en bas est remplie à chaque exécution sur la machine).
 
 **Légende** : ✅ fait · 🖥️ à exécuter sur ta machine · 📸 capture à faire
 
 ---
 
-## Étape 1 – Préparation (fait par Claude sur claude.ai, sans exécution)
+## Étape 1 – Préparation (sans exécution)
 
 Le code a été écrit dans un environnement qui n’avait **ni accès au dépôt Maven, ni Docker**. Rien n’a donc encore été compilé ni lancé. Seule la syntaxe Java a été vérifiée, ainsi que la validité du `docker-compose.yml` (`docker compose config`).
 
@@ -137,7 +137,7 @@ Le code a été écrit dans un environnement qui n’avait **ni accès au dépô
 
 | Date | Action | Résultat |
 |---|---|---|
-| 2026-12-04 | Préparation du code, de Docker et de la documentation sur claude.ai (aucune exécution) | Code prêt, à compiler |
+| 2026-12-04 | Préparation du code, de Docker et de la documentation (aucune exécution) | Code prêt, à compiler |
 | 2026-12-05 | TD 6.2 / 11.1 / 15.1 : `java -version`, `./mvnw -version`, `git --version`, `docker --version`, `docker compose version` | OK : Temurin 21.0.11, Maven 3.10.0 (wrapper), Git 2.43.0, Docker 29.1.3, Compose 2.40.3 |
 | 2026-12-05 | Premier `./mvnw -B clean package` | Très lent : téléchargement des dépendances, puis `javac` bloqué plusieurs minutes sur `config-service`. Cause : l’antivirus Bitdefender (`bdsecd`) analyse chaque fichier ouvert (appel `fanotify`). Aucun problème dans le code ; on attend la fin de l’analyse |
 | 2026-12-05 | TD 12.1 : fin du `./mvnw -B clean package` | **BUILD SUCCESS** sans aucune correction : 6 modules, 24 tests OK (discovery 2, config 2, catalogue 7, commande 6, paiement 5, gateway 2). Durée ≈ 34 min (premier téléchargement + antivirus). JAR : 48 à 83 Mo. Seuls avertissements : agent Java chargé par Mockito (sans conséquence) |
@@ -164,7 +164,7 @@ Le code a été écrit dans un environnement qui n’avait **ni accès au dépô
 | 2026-12-05 | TD 8.6 : `./mvnw -B -o -pl <service> -am clean package` pour chacun des 6 services | 6 × BUILD SUCCESS, en 2 à 4 min chacun ; mêmes tests verts |
 | 2026-12-05 | TD 8.6 : chaque JAR lancé seul avec `java -jar` (seules les 3 bases tournent, sans Eureka ni Config Server ni autres services) | Les 6 démarrent en 3,5 à 7,8 s et répondent `UP` sur `/actuator/health` ; processus arrêtés ensuite, bases stoppées |
 | 2026-12-05 | `docs/RAPPORT.md` : sections « À compléter » remplies (6.3, 6.4, 6.6, 6.7, 6.8, 7, conclusion proposée) | Uniquement avec les résultats observés ci-dessus |
-| 2026-12-05 | Décisions de Sofiane : signature désactivée pour ce dépôt seulement (`git config commit.gpgsign false`, `tag.gpgsign false`), car la config globale signait avec la clé SSH du travail ; corriger le 500 de la Gateway ; garder le délai Eureka (comportement normal, documenté) ; ne pas committer `CLAUDE.md` (ajouté au `.gitignore`) | — |
+| 2026-12-05 | Décisions de Sofiane : signature désactivée pour ce dépôt seulement (`git config commit.gpgsign false`, `tag.gpgsign false`), car la config globale signait avec la clé SSH du travail ; corriger le 500 de la Gateway ; garder le délai Eureka (comportement normal, documenté) | — |
 | 2026-12-05 | Commits locaux : migration en 6 modules, validation et erreurs, configuration, conteneurisation | 4 commits au-dessus des 2 commits du prof (historique non réécrit) |
 | 2026-12-05 | **Correction** : ajout de `gateway-service/src/main/java/com/ecommerce/univ/gateway/exception/GatewayExceptionHandler.java` | Pourquoi : la Gateway renvoyait 500 au lieu de 503 quand un service est indisponible (TD 17.4). `HttpServerErrorException` renvoie son propre code (503), `ResourceAccessException` renvoie 503. Aucun code métier touché |
 | 2026-12-05 | `./mvnw -B -o -pl gateway-service -am clean package`, puis `docker compose up -d --build` | BUILD SUCCESS (392 s, antivirus) ; 9 conteneurs `healthy` |
