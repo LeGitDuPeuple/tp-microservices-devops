@@ -2,8 +2,6 @@
 
 Sofiane SAHRAOUI – TD N°1 Conteneurisation et microservices
 
-> **Brouillon** : à relire et à adapter. Les sections marquées « À compléter » dépendent de l’exécution réelle sur la machine (erreurs rencontrées, captures).
-
 ## 1. Objectif
 
 Le projet de départ est une application e-commerce Spring Boot composée de six processus (Eureka, Config Server, Gateway, catalogue, commande, paiement) qui partagent un seul projet Maven et une seule base de données. L’objectif est de la transformer en six applications Spring Boot **autonomes**, avec une base PostgreSQL par service métier, puis de les conteneuriser avec Docker et de les orchestrer localement avec Docker Compose.
@@ -44,6 +42,14 @@ Ajouts par rapport au projet initial :
 - **Gateway (`gateway-service`)** : point d’entrée unique sur le port 9000. Les routes `/api/v1/produits/**`, `/api/v1/commandes/**` et `/api/v1/paiements/**` sont redirigées vers `lb://catalogue-service`, `lb://commande-service` et `lb://paiement-service`.
 - **Config Server (`config-service`)** : profil `native`, les fichiers sont lus dans `configurations/` à l’intérieur du JAR. Le fichier `application.properties` partagé contient la configuration commune à tous les services (URL d’Eureka, Actuator, JPA, Swagger), et un fichier par service contient sa configuration spécifique (niveaux de log). Les services le consomment avec `spring.config.import=optional:configserver:...`.
 - **OpenFeign** : `commande-service` appelle `catalogue-service` pour obtenir le nom et le prix des produits, et `paiement-service` appelle `commande-service` pour obtenir le montant à payer.
+
+![Tableau de bord Eureka : les 5 services enregistrés](captures/03-eureka.png)
+
+*Tableau de bord Eureka : les cinq services clients sont enregistrés et `UP`.*
+
+![Tests de l’API à travers la Gateway](captures/04-tests-api.png)
+
+*Scénario de test à travers la Gateway (`scripts/test-api.sh`) : création d’un produit, d’une commande (nom et prix copiés via OpenFeign, montant calculé) et d’un paiement, puis erreurs 400 (validation) et 404 (produit inexistant).*
 
 **Rôle des noms logiques (TD 9.5).** Les services ne s’appellent jamais par une adresse IP ou un port en dur, mais par leur nom logique (`catalogue-service`, `commande-service`…). Ce nom est résolu à chaque appel grâce à Eureka, qui connaît l’adresse réelle de chaque instance. Ainsi, un service peut changer d’adresse, redémarrer ou avoir plusieurs instances sans que les autres services ne soient modifiés. Le préfixe `lb://` de la Gateway et le `@FeignClient(name = ...)` répartissent en plus les requêtes entre les instances (load balancing).
 
@@ -95,6 +101,10 @@ Résultat de `docker images` (Docker 29, stockage containerd : la première colo
 
 Les tailles sont proches, car toutes les images reposent sur `eclipse-temurin:21-jre` (environ 460 Mo, plus `curl`). Ces couches communes ne sont stockées qu’une fois sur la machine. La différence entre les images vient uniquement du JAR : 48 Mo pour la Gateway, la plus légère (pas de JPA ni de pilote PostgreSQL), et environ 83 Mo pour les trois services métier (Spring Data JPA, Hibernate, PostgreSQL, OpenFeign). Toutes les images portent le même tag de version `1.0`.
 
+![Résultat de docker images](captures/01-docker-images.png)
+
+*Les six images construites, avec le tag `1.0`.*
+
 ### 6.4 Exécution individuelle des conteneurs (TD 14)
 
 Le script `scripts/run-individual.sh` crée un réseau Docker (`univ-net-manual`) puis lance, dans l’ordre, Eureka, le Config Server, les trois bases, les trois services métier et la Gateway, avec les ports et variables d’environnement de chaque conteneur.
@@ -104,6 +114,10 @@ Le script `scripts/run-individual.sh` crée un réseau Docker (`univ-net-manual`
 ### 6.5 Docker Compose (TD 15)
 
 Le fichier `docker-compose.yml` déclare les six services et les trois bases, sur un réseau commun `univ-net`. Chaque service est associé à son image (`image:`) et à son dossier de construction (`build:`), avec ses ports et ses variables d’environnement. `depends_on` avec `condition: service_healthy` garantit l’ordre de démarrage : Eureka, puis le Config Server, puis les bases, puis les services métier et la Gateway.
+
+![Résultat de docker compose ps](captures/02-docker-compose-ps.png)
+
+*`docker compose ps` : les neuf conteneurs sont `healthy`, avec leurs ports publiés.*
 
 ### 6.6 Persistance (TD 16)
 
@@ -117,6 +131,10 @@ Chaque base a un **volume nommé** (`catalogue-data`, `commande-data`, `paiement
 
 Les données sont stockées dans les volumes, et non dans les conteneurs : elles survivent à leur suppression.
 
+![Persistance des données après docker compose down puis up](captures/05-persistance.png)
+
+*Les mêmes produits sont présents avant `docker compose down` et après `docker compose up -d`.*
+
 ### 6.7 Healthchecks et supervision (TD 17)
 
 - Spring Boot Actuator expose `/actuator/health` sur chaque service, avec le détail (base de données, espace disque, découverte…).
@@ -128,6 +146,18 @@ Les données sont stockées dans les volumes, et non dans les conteneurs : elles
 - **OpenFeign** (`POST /api/v1/commandes`, qui appelle le catalogue) : réponse **503** avec le message « Service distant indisponible, veuillez reessayer plus tard ». Les autres routes de commande-service (`GET /api/v1/commandes`) continuent de répondre 200 : la panne ne se propage pas.
 - **Gateway** (`GET /api/v1/produits`) : au premier appel, la Gateway avait encore l’ancienne adresse du catalogue en cache et a attendu en vain (`NoRouteToHostException` après environ 15 s). Aux appels suivants, elle ne trouve plus d’instance (`503 Unable to find instance for catalogue-service` dans ses logs), mais le client recevait d’abord une erreur **500**, car Spring Cloud Gateway Server MVC ne transforme pas cette exception en 503. Après l’ajout d’un gestionnaire d’erreurs dans la Gateway (`GatewayExceptionHandler`, voir section 7), le client reçoit bien **503** (« Service cible indisponible, veuillez reessayer plus tard »), en 10 ms environ.
 - **Retour à la normale** (`docker compose start catalogue-service`) : le conteneur est `healthy` en 23 s, réapparaît dans Eureka, et la Gateway (200) comme OpenFeign (201) refonctionnent environ 65 s après le redémarrage, le temps que les caches des clients Eureka se rafraîchissent.
+
+![Eureka après l’arrêt du catalogue](captures/06a-eureka-sans-catalogue.png)
+
+*Après `docker compose stop catalogue-service`, le catalogue a disparu d’Eureka.*
+
+![Réponse 503 de la Gateway](captures/06b-erreur-503-gateway.png)
+
+*La Gateway renvoie 503 quand le catalogue est arrêté.*
+
+![Réponse 503 de l’appel OpenFeign](captures/06c-erreur-503-feign.png)
+
+*La création d’une commande renvoie 503 : l’appel OpenFeign de commande-service vers le catalogue échoue proprement.*
 
 `docker compose logs -f` permet de suivre en direct les logs des 9 conteneurs, préfixés par leur nom : on y voit passer chaque requête (contrôleur, service, appels Feign).
 
@@ -153,13 +183,31 @@ Avec `build:` dans le `docker-compose.yml`, la commande `docker compose up -d --
 
 ## 8. Conclusion
 
-> **À compléter** (quelques lignes) : bilan de la migration, avantages constatés (déploiement indépendant, isolation des données) et limites (plus de composants à gérer, cohérence des données à terme, consommation mémoire de 6 JVM et 3 bases).
+La migration a transformé un projet Maven unique, qui lançait six processus à partir du même code et d’une seule base de données, en six applications Spring Boot autonomes. Chacune a son propre `pom.xml`, son image Docker et, pour les services métier, sa propre base PostgreSQL. Le code métier du projet initial a été réutilisé sans être réécrit.
 
-## Annexe – Captures à fournir (TD 19.4)
+**Avantages constatés :**
+- **Déploiement indépendant** : chaque service se compile, se construit et se redémarre seul, sans toucher aux autres.
+- **Isolation des données** : chaque service ne peut accéder qu’à sa propre base, et les données survivent à la suppression des conteneurs grâce aux volumes.
+- **Résistance aux pannes** : l’arrêt du catalogue n’a pas bloqué les autres services, qui ont continué à répondre et ont renvoyé une erreur 503 claire pour les appels qui en dépendaient.
+- **Démarrage simple** : Docker Compose lance les neuf conteneurs dans le bon ordre avec une seule commande.
 
-- [ ] `docker images` (les 6 images avec le tag `1.0`)
-- [ ] `docker compose ps` (tous les conteneurs `healthy`)
-- [ ] Tableau de bord Eureka (http://localhost:8761) avec les services enregistrés
-- [ ] Tests d’API à travers la Gateway (`scripts/test-api.sh` ou Postman)
-- [ ] Données conservées après redémarrage
-- [ ] Service arrêté puis redémarré (Eureka + réponse 503)
+**Limites constatées :**
+- **Plus de composants à gérer** : six JVM et trois bases de données tournent sur la même machine, ce qui consomme beaucoup plus de mémoire qu’une application unique.
+- **Délais de découverte** : après un démarrage ou un redémarrage, il faut environ une minute pour que les caches d’Eureka se mettent à jour et que tous les services se trouvent.
+- **Cohérence à terme** : sans transaction entre les services, les données ne sont cohérentes qu’à terme (d’où la copie du prix dans les commandes).
+- **Gestion des erreurs réseau** : les pannes d’un service distant doivent être gérées explicitement, dans les services métier comme dans la Gateway.
+
+## Annexe – Captures (TD 19.4)
+
+Les captures sont intégrées dans les sections ci-dessus. Elles sont aussi disponibles dans le dossier [`docs/captures`](captures) :
+
+| Fichier | Contenu |
+|---|---|
+| `01-docker-images.png` | Images Docker des six services (tag `1.0`) |
+| `02-docker-compose-ps.png` | Les neuf conteneurs `healthy` |
+| `03-eureka.png` | Tableau de bord Eureka avec les services enregistrés |
+| `04-tests-api.png` | Tests de l’API à travers la Gateway |
+| `05-persistance.png` | Données conservées après un redémarrage |
+| `06a-eureka-sans-catalogue.png` | Catalogue arrêté, absent d’Eureka |
+| `06b-erreur-503-gateway.png` | Réponse 503 de la Gateway |
+| `06c-erreur-503-feign.png` | Réponse 503 de l’appel OpenFeign |

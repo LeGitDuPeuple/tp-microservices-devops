@@ -4,6 +4,16 @@ Migration de l’application e-commerce [slamalotfi/univ](https://github.com/sla
 
 TD N°1 – Techniques de conteneurisation et microservices (Master).
 
+## Rendu du TP
+
+| Livrable | Où le trouver |
+|---|---|
+| Partie théorique (questions de cours) | [docs/PARTIE-THEORIQUE.md](docs/PARTIE-THEORIQUE.md) |
+| Rapport de la partie pratique | [docs/RAPPORT.md](docs/RAPPORT.md) |
+| Schémas avant/après et tableau comparatif | [docs/ANALYSE.md](docs/ANALYSE.md) |
+| Captures | [docs/captures](docs/captures) (intégrées au rapport) |
+| Code des six services, Dockerfiles et `docker-compose.yml` | Ce dépôt |
+
 ## Architecture
 
 | Service | Rôle | Port | Base de données |
