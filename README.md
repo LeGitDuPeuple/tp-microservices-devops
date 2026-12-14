@@ -14,6 +14,16 @@ TD N°1 – Techniques de conteneurisation et microservices (Master).
 | Captures | [docs/captures](docs/captures) (intégrées au rapport) |
 | Code des six services, Dockerfiles et `docker-compose.yml` | Ce dépôt |
 
+**TD2 – Kubernetes avec Minikube**
+
+| Livrable | Où le trouver |
+|---|---|
+| Manifests (Deployment, Service, Ingress, ConfigMap, Secret, PVC) | [k8s/](k8s) |
+| Schéma de l’architecture Kubernetes et comparaison Compose / Kubernetes | [docs/TD2-ARCHITECTURE.md](docs/TD2-ARCHITECTURE.md) |
+| Compte rendu (commandes, difficultés, solutions) | [docs/TD2-COMPTE-RENDU.md](docs/TD2-COMPTE-RENDU.md) |
+| Réponses aux questions | [docs/TD2-QUESTIONS.md](docs/TD2-QUESTIONS.md) |
+| Captures | [docs/captures-td2](docs/captures-td2) |
+
 ## Architecture
 
 | Service | Rôle | Port | Base de données |
@@ -47,6 +57,17 @@ docker compose ps               # attendre que tout soit "healthy"
 - Swagger d’un service : http://localhost:8081/swagger-ui.html
 
 Arrêt sans perte de données : `docker compose down`.
+
+## Démarrage sur Kubernetes (TD2, Minikube)
+
+```bash
+./scripts/build-images.sh       # construit les 6 images :1.0
+./scripts/k8s-start.sh          # cluster Minikube (driver Docker) + addons dashboard, ingress, metrics-server
+./scripts/k8s-load-images.sh    # copie les images dans Minikube
+./scripts/k8s-deploy.sh         # kubectl apply -f k8s/ et attente des Deployments
+./scripts/k8s-test.sh           # tests des 3 routes via la Gateway
+./scripts/k8s-clean.sh          # supprime les ressources (en gardant les PVC) et arrête Minikube
+```
 
 ## Autres modes de lancement
 
