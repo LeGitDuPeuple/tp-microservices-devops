@@ -1,0 +1,16 @@
+# Service ClusterIP : adresse stable et nom DNS "commande-service" a l'interieur du cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: commande-service
+  labels:
+    app: commande-service
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: commande-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http

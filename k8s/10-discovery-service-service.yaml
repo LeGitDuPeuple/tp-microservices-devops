@@ -1,0 +1,16 @@
+# Service ClusterIP : adresse stable et nom DNS "discovery-service" a l'interieur du cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery-service
+  labels:
+    app: discovery-service
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: discovery-service
+  ports:
+    - name: http
+      port: 8761
+      targetPort: http

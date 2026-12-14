@@ -1,0 +1,25 @@
+# Parametres NON sensibles partages par les microservices (TD2 phase 8).
+# Les adresses utilisent les noms DNS des Services Kubernetes, jamais localhost.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ecommerce-config
+  labels:
+    app.kubernetes.io/part-of: ecommerce
+data:
+  SPRING_PROFILES_ACTIVE: "kubernetes"
+  EUREKA_URL: "http://discovery-service:8761/eureka/"
+  CONFIG_SERVER_URL: "http://config-service:8888"
+  # Active /actuator/health/liveness et /actuator/health/readiness (probes)
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  JAVA_OPTS: "-Xms128m -Xmx384m"
+  # Bases de donnees : nom de base, utilisateur et URL JDBC (DNS du Service PostgreSQL)
+  CATALOGUE_DB_NAME: "catalogue_db"
+  CATALOGUE_DB_USER: "catalogue"
+  CATALOGUE_DB_URL: "jdbc:postgresql://catalogue-db:5432/catalogue_db"
+  COMMANDE_DB_NAME: "commande_db"
+  COMMANDE_DB_USER: "commande"
+  COMMANDE_DB_URL: "jdbc:postgresql://commande-db:5432/commande_db"
+  PAIEMENT_DB_NAME: "paiement_db"
+  PAIEMENT_DB_USER: "paiement"
+  PAIEMENT_DB_URL: "jdbc:postgresql://paiement-db:5432/paiement_db"

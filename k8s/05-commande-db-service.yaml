@@ -1,0 +1,16 @@
+# Service interne (ClusterIP) : la base est joignable dans le cluster sous le nom DNS "commande-db"
+apiVersion: v1
+kind: Service
+metadata:
+  name: commande-db
+  labels:
+    app: commande-db
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: commande-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

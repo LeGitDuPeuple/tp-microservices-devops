@@ -1,0 +1,16 @@
+# Service ClusterIP : adresse stable et nom DNS "catalogue-service" a l'interieur du cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogue-service
+  labels:
+    app: catalogue-service
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: catalogue-service
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

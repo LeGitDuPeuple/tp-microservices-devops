@@ -1,0 +1,109 @@
+# Microservice metier Catalogue
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalogue-service
+  labels:
+    app: catalogue-service
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  replicas: 1
+  # Le selector doit correspondre aux labels du template de Pod
+  selector:
+    matchLabels:
+      app: catalogue-service
+  template:
+    metadata:
+      labels:
+        app: catalogue-service
+        app.kubernetes.io/part-of: ecommerce
+    spec:
+      # Kubernetes n'a pas de depends_on : on attend que les dependances repondent vraiment
+      initContainers:
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Attente de Eureka..."; until wget -q -O- http://discovery-service:8761/actuator/health > /dev/null 2>&1; do sleep 3; done
+              echo "Attente du Config Server..."; until wget -q -O- http://config-service:8888/actuator/health > /dev/null 2>&1; do sleep 3; done
+              echo "Attente de PostgreSQL (catalogue-db)..."; until nc -z catalogue-db 5432; do sleep 3; done
+              echo "Dependances pretes"
+      containers:
+        - name: catalogue-service
+          image: catalogue-service:1.0
+          # Never : l'image est chargee localement dans Minikube (minikube image load),
+          # Kubernetes ne doit pas essayer de la telecharger depuis un registre.
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - name: JAVA_OPTS
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: JAVA_OPTS
+            - name: SPRING_PROFILES_ACTIVE
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: SPRING_PROFILES_ACTIVE
+            - name: EUREKA_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: EUREKA_URL
+            - name: CONFIG_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: CONFIG_SERVER_URL
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: CATALOGUE_DB_URL
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: CATALOGUE_DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: CATALOGUE_DB_PASSWORD
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+          # startupProbe : laisse jusqu'a 3 min a la JVM pour demarrer avant les autres probes
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          # readiness : le Pod ne recoit du trafic (via le Service) que lorsqu'il est pret
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          # liveness : si l'application ne repond plus, Kubernetes redemarre le conteneur
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "448Mi"
+              cpu: "100m"
+            limits:
+              memory: "768Mi"

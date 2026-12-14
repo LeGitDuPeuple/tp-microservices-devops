@@ -1,0 +1,14 @@
+# Volume persistant dedie a la base du service commande (TD2 phase 8)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: commande-db-pvc
+  labels:
+    app: commande-db
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

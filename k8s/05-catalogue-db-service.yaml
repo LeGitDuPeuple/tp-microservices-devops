@@ -1,0 +1,16 @@
+# Service interne (ClusterIP) : la base est joignable dans le cluster sous le nom DNS "catalogue-db"
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogue-db
+  labels:
+    app: catalogue-db
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: catalogue-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

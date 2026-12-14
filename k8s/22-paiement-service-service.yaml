@@ -1,0 +1,16 @@
+# Service ClusterIP : adresse stable et nom DNS "paiement-service" a l'interieur du cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: paiement-service
+  labels:
+    app: paiement-service
+    app.kubernetes.io/part-of: ecommerce
+spec:
+  type: ClusterIP
+  selector:
+    app: paiement-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http
