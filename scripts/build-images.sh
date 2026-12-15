@@ -5,10 +5,11 @@ cd "$(dirname "$0")/.."
 
 SERVICES="discovery-service config-service catalogue-service commande-service paiement-service gateway-service"
 
-echo "==> Compilation de tous les services (mvn clean package)"
-./mvnw -B clean package
-
+# Chaque service est un projet Maven AUTONOME (son pom.xml, son Maven Wrapper) :
+# il se compile seul, dans son dossier, sans POM parent commun.
 for s in $SERVICES; do
+  echo "==> $s : ./mvnw clean package"
+  (cd "$s" && ./mvnw -B clean package)
   echo "==> docker build -t $s:1.0 ./$s"
   docker build -t "$s:1.0" "./$s"
 done
