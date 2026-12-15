@@ -68,7 +68,11 @@ Résultat : le premier `minikube start` a échoué (`certificate apiserver-kubel
 ```
 minikube dashboard
 ```
-Résultat : le Dashboard s’ouvre dans le navigateur ; capture de l’état initial du cluster (avant tout déploiement) : [`01-dashboard-initial.png`](captures-td2/01-dashboard-initial.png).
+Résultat : le Dashboard s’ouvre dans le navigateur ; capture de l’état initial du cluster, avant tout déploiement.
+
+![Dashboard Minikube avant le déploiement](captures-td2/01-dashboard-initial.png)
+
+*Dashboard avant le déploiement (tous les namespaces) : seuls les composants du cluster tournent (5 déploiements, 12 Pods `Running`, 2 Jobs terminés).*
 
 ### Phase 5 – Images dans Minikube
 ```
@@ -97,8 +101,28 @@ Résultat : `kubectl apply -f k8s/` crée les 25 ressources ; le script se termi
 - Probes : `/actuator/health/liveness` et `/actuator/health/readiness` renvoient **200** sur les 6 microservices (vérifié avec `kubectl exec ... curl`), aucune modification nécessaire.
 - Consommation (`kubectl top`, juste après le démarrage) : 266 à 358 Mi par microservice (limite 768 Mi), 46 Mi par PostgreSQL, 3,5 Gi pour l’ensemble du nœud ; aucun `OOMKilled` ni `Pending`.
 
+![Résultat de kubectl get pods](captures-td2/02-pods-ready.png)
+
+*`kubectl get pods` : les 9 Pods sont `1/1 Running`, sans redémarrage.*
+
+![Résultat de kubectl get svc](captures-td2/03-services.png)
+
+*`kubectl get svc` : les Services ClusterIP des bases et des microservices, et le NodePort `gateway-nodeport` (`9000:30900`).*
+
+![Résultat de kubectl get pvc](captures-td2/04-pvc.png)
+
+*`kubectl get pvc` : les 3 PVC de 1Gi sont `Bound` (StorageClass `standard`).*
+
+![Dashboard Minikube avec l’application déployée](captures-td2/07-dashboard-application.png)
+
+*Dashboard (namespace `default`) avec l’application déployée : 9 Deployments, 9 Pods et 9 ReplicaSets `Running`.*
+
 **Eureka** (phase 7) : `kubectl port-forward svc/discovery-service 8761:8761`, puis http://localhost:8761
 Résultat : 5 services enregistrés et `UP` (`/eureka/apps`) : CONFIG-SERVICE, CATALOGUE-SERVICE, COMMANDE-SERVICE, PAIEMENT-SERVICE, GATEWAY-SERVICE. Chacun est enregistré avec l’**IP de son Pod** (10.244.0.x, `prefer-ip-address=true`) ; Eureka ne s’enregistre pas lui-même (`register-with-eureka=false`).
+
+![Tableau de bord Eureka : les 5 services enregistrés](captures-td2/05-eureka.png)
+
+*Tableau de bord Eureka : les cinq services clients sont `UP`, identifiés par le nom de leur Pod.*
 
 **Tests des routes via la Gateway** (phases 7 et 9) :
 ```
@@ -109,6 +133,10 @@ Résultat : toutes les routes répondent dès le premier passage (aucun 503 obse
 - `POST /api/v1/commandes` : commande 1 `EN_ATTENTE`, `montantTotal` 159.8, avec `produitNom` et `prixUnitaire` obtenus auprès du catalogue (**OpenFeign commande → catalogue**) ;
 - `POST /api/v1/paiements` : paiement 1 `ACCEPTE`, montant 159.8 lu dans la commande (**OpenFeign paiement → commande**) ;
 - produit invalide : **400** `Validation Error` ; `GET /api/v1/produits/9999` : **404** `Not Found`.
+
+![Tests de l’API à travers la Gateway (port-forward)](captures-td2/06-routes-gateway.png)
+
+*`./scripts/k8s-test.sh` (second passage) : produit, commande et paiement n°2 créés à travers la Gateway, puis erreurs 400 et 404.*
 
 **Persistance** (phase 8) : créer un produit, supprimer le Pod de la base, attendre sa recréation, puis vérifier que le produit existe toujours.
 ```
@@ -128,6 +156,10 @@ Résultat :
 - **NodePort** : l’accès direct à l’IP du nœud (`curl http://192.168.49.2:30900/...`) échoue depuis WSL (expiration), car le réseau Docker de Minikube se trouve dans la VM de Docker Desktop. `minikube service gateway-nodeport --url` ouvre un tunnel et affiche `http://127.0.0.1:39805` (port local aléatoire ; « the terminal needs to be open to run it ») : les 3 routes `/api/v1/produits`, `/api/v1/commandes` et `/api/v1/paiements` répondent 200.
 - **Ingress** : `ecommerce-ingress` (classe nginx, adresse 192.168.49.2). Test depuis le nœud (`minikube ssh`, `curl -H "Host: ecommerce.local" http://localhost/api/v1/...`) : les 3 routes répondent 200 ; sans l’en-tête `Host`, le contrôleur renvoie 404 (aucune règle ne correspond).
 - **Solution retenue sous WSL** : `minikube tunnel` lancé dans un terminal séparé (mot de passe `sudo` demandé), puis `curl -H "Host: ecommerce.local" http://127.0.0.1/api/v1/...` depuis WSL : `produits`, `commandes` et `paiements` répondent 200 avec les données déjà créées ; sans l’en-tête `Host`, réponse 404.
+
+![Routes testées à travers l’Ingress](captures-td2/08-routes-ingress.png)
+
+*Les 3 routes à travers l’Ingress (`minikube tunnel`, `Host: ecommerce.local`) : HTTP 200.*
 
 ### Phase 11 – Observabilité, résilience et montée en charge
 ```
@@ -169,13 +201,18 @@ Résultat : en 23 s, suppression de la ConfigMap, du Secret, des 9 Deployments, 
 
 ## Captures (livrables)
 
-Dossier [`docs/captures-td2`](captures-td2) :
-- [ ] Minikube Dashboard (état initial du cluster, puis avec l’application déployée)
-- [ ] Pods `Running` et `Ready` (`kubectl get pods`)
-- [ ] Services (`kubectl get svc`)
-- [ ] PVC (`kubectl get pvc`)
-- [ ] Routes de la Gateway testées (via port-forward et via l’Ingress)
-- [ ] Eureka avec les services enregistrés
+Les captures sont intégrées dans les sections ci-dessus. Elles sont aussi disponibles dans le dossier [`docs/captures-td2`](captures-td2) :
+
+| Fichier | Contenu |
+|---|---|
+| `01-dashboard-initial.png` | Dashboard Minikube avant le déploiement |
+| `02-pods-ready.png` | Les 9 Pods `Running` et `Ready` (`kubectl get pods`) |
+| `03-services.png` | Les Services (`kubectl get svc`) |
+| `04-pvc.png` | Les 3 PVC `Bound` (`kubectl get pvc`) |
+| `05-eureka.png` | Tableau de bord Eureka avec les services enregistrés |
+| `06-routes-gateway.png` | Tests des routes à travers la Gateway (port-forward) |
+| `07-dashboard-application.png` | Dashboard Minikube avec l’application déployée |
+| `08-routes-ingress.png` | Tests des routes à travers l’Ingress |
 
 ## Journal d’exécution
 
@@ -199,3 +236,4 @@ Dossier [`docs/captures-td2`](captures-td2) :
 | 2026-12-14 | Phase 11 : 2 réplicas du catalogue | 2 Pods `Ready` en 21 s, répartition 20/20 sur 40 requêtes |
 | 2026-12-14 | Phase 11 : catalogue à 0 puis 1 réplica | Commandes et paiements toujours lisibles, création de commande en 503 ; rétablissement complet en 60 s |
 | 2026-12-14 | Phase 12 : `./scripts/k8s-clean.sh` | Ressources du TD supprimées, 3 PVC conservés, Minikube arrêté |
+| 2026-12-15 | Insertion des 8 captures dans le compte rendu | Captures placées dans les phases 4, 6 à 9 et 10, tableau des captures |
