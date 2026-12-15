@@ -45,7 +45,7 @@ Schémas avant/après, analyse et tableau comparatif : [docs/ANALYSE.md](docs/AN
 ## Démarrage rapide (Docker Compose)
 
 ```bash
-./mvnw clean package            # compile les 6 services et lance les tests
+./scripts/build-images.sh       # compile chaque service séparément et construit les 6 images
 docker compose up -d --build    # construit les images et démarre tout
 docker compose ps               # attendre que tout soit "healthy"
 ./scripts/test-api.sh           # produit -> commande -> paiement via la Gateway
@@ -74,12 +74,13 @@ Arrêt sans perte de données : `docker compose down`.
 - **Images une par une** (TD 13) : `./scripts/build-images.sh`
 - **Conteneurs un par un, sans Compose** (TD 14) : `./scripts/run-individual.sh`, puis `./scripts/stop-individual.sh`
 - **Depuis IntelliJ** : démarrer les trois bases avec `docker compose up -d catalogue-db commande-db paiement-db`, puis lancer les classes `*Application` dans l’ordre : discovery, config, catalogue, commande, paiement, gateway. Les valeurs par défaut pointent vers `localhost`.
-- **Un seul service** : `./mvnw -pl catalogue-service -am clean package`, puis `docker compose up -d --build --no-deps catalogue-service`
+- **Un seul service** : `cd catalogue-service && ./mvnw clean package`, puis, depuis la racine, `docker compose up -d --build --no-deps catalogue-service`
 
 ## Structure
 
+Chaque service est un **projet Maven autonome** : son propre `pom.xml` (sans POM parent interne commun, avec import du BOM Spring Cloud), son Maven Wrapper (`mvnw`), son JAR et son image Docker. Il n’y a pas de `pom.xml` à la racine.
+
 ```
-pom.xml                    POM parent (versions + modules, aucune dépendance)
 discovery-service/         Eureka Server
 config-service/            Config Server (+ configurations/ servies aux autres)
 catalogue-service/         \

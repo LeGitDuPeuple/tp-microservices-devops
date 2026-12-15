@@ -11,12 +11,68 @@ L’analyse détaillée du projet initial, les schémas avant/après et le table
 ## 2. Démarche de migration
 
 1. **Analyse** du dépôt : identification des six processus, des dépendances partagées, de la base commune et des appels OpenFeign (voir ANALYSE.md).
-2. **Création d’un POM parent** (`univ-microservices`) qui ne contient que les versions (Spring Boot 4.1.2, Spring Cloud 2025.1.2, Java 21) et la liste des modules. Il ne déclare aucune dépendance applicative.
-3. **Création de six modules** : `discovery-service`, `config-service`, `catalogue-service`, `commande-service`, `paiement-service` et `gateway-service`. Chacun a son propre `pom.xml`, avec uniquement les dépendances dont il a besoin, sa classe principale, ses ressources et ses tests.
-4. **Répartition du code existant** sans réécriture : les classes des packages `com.ecommerce.univ.catalogue`, `commande` et `paiement` ont été déplacées telles quelles dans leur module (`git mv`, l’historique est conservé).
-5. **Suppression du code devenu inutile** : les six lanceurs du package `launchers`, les exclusions d’auto-configuration, les profils, et les classes `EurekaTransportConfig` (Jersey) qui ne servaient qu’à contourner les conflits du classpath partagé.
-6. **Améliorations demandées par l’énoncé** : validation des entrées, gestion globale des erreurs complétée, tests unitaires, base dédiée par service, configuration centralisée réellement utilisée.
-7. **Conteneurisation** : un Dockerfile par service, puis un `docker-compose.yml` avec les trois bases, les volumes, les healthchecks et l’ordre de démarrage.
+2. **Création de six projets Maven autonomes** : `discovery-service`, `config-service`, `catalogue-service`, `commande-service`, `paiement-service` et `gateway-service`. Chacun a son propre `pom.xml`, sans POM parent interne commun : il choisit lui-même ses versions (Spring Boot 4.1.2, BOM Spring Cloud 2025.1.2, Java 21), ne déclare que les dépendances dont il a besoin, et possède sa classe principale, ses ressources, ses tests et son Maven Wrapper. Voir la section 2.1.
+3. **Répartition du code existant** sans réécriture : les classes des packages `com.ecommerce.univ.catalogue`, `commande` et `paiement` ont été déplacées telles quelles dans leur service (`git mv`, l’historique est conservé).
+4. **Suppression du code devenu inutile** : les six lanceurs du package `launchers`, les exclusions d’auto-configuration, les profils, et les classes `EurekaTransportConfig` (Jersey) qui ne servaient qu’à contourner les conflits du classpath partagé.
+5. **Améliorations demandées par l’énoncé** : validation des entrées, gestion globale des erreurs complétée, tests unitaires, base dédiée par service, configuration centralisée réellement utilisée.
+6. **Conteneurisation** : un Dockerfile par service, puis un `docker-compose.yml` avec les trois bases, les volumes, les healthchecks et l’ordre de démarrage.
+
+### 2.1 Organisation Maven : des POM autonomes
+
+Une première version de la migration utilisait un **projet multi-modules** : un POM parent commun à la racine centralisait les versions, et les six services étaient ses modules. Suite au retour du professeur, et conformément à la fiche « Maven et microservices », le projet a été réorganisé en **services avec POM autonomes** : le POM parent commun a été supprimé.
+
+| Critère | Projet unique (initial) | Multi-modules (première version) | POM autonomes (version finale) |
+|---|---|---|---|
+| **POM du projet** | 1 seul | 1 parent + 6 enfants | 6 POM de service |
+| **Versions des dépendances** | Communes aux six composants | Héritées du parent | Choisies par chaque service |
+| **Artefacts Java** | 1 JAR commun | 6 JAR distincts | 6 JAR distincts |
+| **Compilation** | Tout ensemble | Par module, depuis la racine | Par projet, dans le dossier du service |
+| **Évolution d’une version** | Impacte les six composants | Modifier le parent impacte les six services | Un service peut changer de version sans toucher aux cinq autres |
+
+Concrètement, chaque `pom.xml` de service :
+- utilise comme parent `spring-boot-starter-parent`, un POM **externe** publié par Spring (et non un parent interne au projet), qui fournit les versions de Spring Boot et la configuration des plugins ;
+- **importe le BOM** `spring-cloud-dependencies` dans son `<dependencyManagement>`, avec une version définie dans ses propres `<properties>` ;
+- se compile seul, avec son propre Maven Wrapper : `cd catalogue-service && ./mvnw clean package`.
+
+Le code Java, les Dockerfiles et les manifests Kubernetes n’ont pas eu besoin d’être modifiés : chaque service produisait déjà son propre JAR et sa propre image. Seuls deux fichiers d’outillage ont changé : `scripts/build-images.sh`, qui compile maintenant chaque service dans son propre dossier, et le `docker-compose.yml`, dont l’image du catalogue utilise un tag modifiable (`catalogue-service:${CATALOGUE_TAG:-1.0}`) pour le test pratique ci-dessous.
+
+**Vérification de la compilation.** Après la suppression du POM parent et du Maven Wrapper de la racine, chaque service a été compilé seul, dans son dossier, avec `./mvnw -B clean package` :
+
+| Service | Résultat | Tests | Durée |
+|---|---|---|---|
+| discovery-service | BUILD SUCCESS | 2 | 10,2 s |
+| config-service | BUILD SUCCESS | 2 | 7,2 s |
+| catalogue-service | BUILD SUCCESS | 7 | 9,0 s |
+| commande-service | BUILD SUCCESS | 6 | 8,3 s |
+| paiement-service | BUILD SUCCESS | 5 | 8,8 s |
+| gateway-service | BUILD SUCCESS | 2 | 5,9 s |
+
+Les 24 tests restent verts. Les images ont ensuite été reconstruites avec `./scripts/build-images.sh`, puis l’application a été démarrée avec `docker compose up -d` : les neuf conteneurs étaient `healthy` en 25 secondes environ, et `./scripts/test-api.sh` a réussi entièrement environ une minute plus tard.
+
+**Test pratique : faire évoluer le catalogue** (fiche « Maven et microservices »)
+
+Objectif : modifier le catalogue sans changer son contrat d’API, puis construire et déployer sa nouvelle image pendant que Commande et Paiement restent en fonctionnement.
+
+1. **État de départ** : les neuf conteneurs tournent avec les images `1.0`. `catalogue-service`, `commande-service` et `paiement-service` ont démarré à 10:09:46 (heure UTC de `docker inspect`), et `GET /actuator/info` du catalogue renvoie `{}`.
+2. **Modification du catalogue** : ajout de `management.info.env.enabled=true`, `info.app.name=catalogue-service` et `info.app.version=1.1.0` dans son `application.properties`, et passage de la `<version>` de son `pom.xml` à `1.1.0`. Aucune classe Java ni aucun endpoint métier n’est modifié.
+3. **Construction du catalogue seul** : `cd catalogue-service && ./mvnw -B clean package` : BUILD SUCCESS en 10,4 s, 7 tests verts. Aucun autre service n’est compilé.
+4. **Déploiement de sa nouvelle image seule** : `CATALOGUE_TAG=1.1 docker compose up -d --build --no-deps catalogue-service`. La commande construit l’image `catalogue-service:1.1` et recrée uniquement ce conteneur (option `--no-deps`) ; elle se termine en 7 s, et le catalogue redevient `healthy` 26 s après son lancement.
+5. **Vérifications** :
+   - `docker images` montre les deux tags `catalogue-service:1.0` et `catalogue-service:1.1` ;
+   - `docker compose ps` et `docker inspect` : seul `catalogue-service` a un nouveau conteneur (démarré à 10:12:10). `commande-service` et `paiement-service` gardent le même identifiant de conteneur et la même heure de démarrage (10:09:46) : ils n’ont **pas** redémarré ;
+   - `curl -s localhost:8081/actuator/info` renvoie `{"app":{"name":"catalogue-service","version":"1.1.0"}}` ;
+   - environ une minute après le redémarrage du catalogue (délai d’Eureka), `POST /api/v1/commandes` via la Gateway renvoie **201** : la ligne de commande contient `"produitNom":"Clavier mecanique"` et `"prixUnitaire":79.9`, récupérés auprès du nouveau catalogue par OpenFeign ;
+   - `GET /api/v1/produits` répond 200, avec exactement le même format JSON qu’avant la mise à jour.
+
+![Déploiement de la nouvelle image du catalogue](captures/07-test-catalogue-deploiement.png)
+
+*`docker compose ps` après le déploiement : `catalogue-service` tourne avec l’image `1.1` depuis 3 minutes, alors que Commande, Paiement et les autres services tournent toujours avec l’image `1.0` depuis 6 minutes. Les deux tags `1.0` et `1.1` de l’image du catalogue existent.*
+
+![Version du catalogue et prise de commande](captures/08-test-catalogue-commande.png)
+
+*`/actuator/info` du catalogue renvoie la version `1.1.0`, et la création d’une commande à travers la Gateway réussit (HTTP 201) avec le nom et le prix du produit fournis par le nouveau catalogue.*
+
+**Conclusion du test** : grâce aux POM autonomes, le catalogue a changé de version, a été recompilé et redéployé seul, sans recompiler ni redémarrer Commande et Paiement, et sans casser la prise de commande. Seul point d’attention, déjà relevé à la section 7 : il faut attendre environ une minute après le redémarrage pour que les autres services retrouvent le catalogue par Eureka.
 
 ## 3. Organisation du code des services métier
 
@@ -85,7 +141,7 @@ Chaque service a un Dockerfile qui :
 
 ### 6.3 Construction des images (TD 13)
 
-Le script `scripts/build-images.sh` compile tous les modules puis lance `docker build -t <service>:1.0` dans chaque dossier.
+Le script `scripts/build-images.sh` compile chaque service séparément, dans son dossier (`./mvnw clean package`), puis lance `docker build -t <service>:1.0`.
 
 Résultat de `docker images` (Docker 29, stockage containerd : la première colonne est l’espace disque décompressé, la seconde la taille compressée du contenu) :
 
@@ -163,7 +219,7 @@ Les données sont stockées dans les volumes, et non dans les conteneurs : elles
 
 ### 6.8 Construction automatique et arrêt (TD 18)
 
-Avec `build:` dans le `docker-compose.yml`, la commande `docker compose up -d --build` reconstruit automatiquement les images à partir des Dockerfiles (après `./mvnw clean package`). `docker compose down` arrête et supprime les conteneurs et le réseau, mais **conserve les volumes** (il faudrait ajouter `-v` pour les supprimer).
+Avec `build:` dans le `docker-compose.yml`, la commande `docker compose up -d --build` reconstruit automatiquement les images à partir des Dockerfiles (après la compilation de chaque service dans son dossier avec `./mvnw clean package`, ou avec `./scripts/build-images.sh`). `docker compose down` arrête et supprime les conteneurs et le réseau, mais **conserve les volumes** (il faudrait ajouter `-v` pour les supprimer).
 
 ## 7. Problèmes rencontrés et solutions
 
@@ -211,3 +267,5 @@ Les captures sont intégrées dans les sections ci-dessus. Elles sont aussi disp
 | `06a-eureka-sans-catalogue.png` | Catalogue arrêté, absent d’Eureka |
 | `06b-erreur-503-gateway.png` | Réponse 503 de la Gateway |
 | `06c-erreur-503-feign.png` | Réponse 503 de l’appel OpenFeign |
+| `07-test-catalogue-deploiement.png` | Test pratique : catalogue redéployé en `1.1`, Commande et Paiement non redémarrés |
+| `08-test-catalogue-commande.png` | Test pratique : version `1.1.0` et commande créée (201) |
