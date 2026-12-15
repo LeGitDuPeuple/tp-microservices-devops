@@ -1,7 +1,7 @@
 # =====================================================================
 # Orchestration locale de l'application e-commerce univ (TD parties 15 a 18)
 #
-#   1) Construire les JAR :      ./mvnw clean package
+#   1) Construire les JAR :      ./scripts/build-images.sh (ou, par service : cd <service> && ./mvnw clean package)
 #   2) Construire + demarrer :   docker compose up -d --build
 #   3) Etat des conteneurs :     docker compose ps
 #   4) Logs de tout le systeme : docker compose logs -f
@@ -124,7 +124,9 @@ services:
   # ------------------------- Services metier -------------------------
 
   catalogue-service:
-    image: catalogue-service:1.0
+    # Tag modifiable sans toucher aux autres services (test de deploiement independant) :
+    #   CATALOGUE_TAG=1.1 docker compose up -d --build --no-deps catalogue-service
+    image: catalogue-service:${CATALOGUE_TAG:-1.0}
     build: ./catalogue-service
     container_name: catalogue-service
     ports:
